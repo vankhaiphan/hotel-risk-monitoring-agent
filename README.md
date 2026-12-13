@@ -1,279 +1,63 @@
 # Hotel Risk Monitoring Agent
 
-An AI-powered risk monitoring system for hotel operations. Continuously analyzes news, weather alerts, and government reports to detect high-risk events that may affect hotel operations, guest safety, reputation, or demand.
+A daily monitor for hotel revenue managers. It scans world news feeds and current weather around each hotel, flags high-risk events (natural disasters, unrest, security incidents, transport shutdowns), and sends one briefing with an impact assessment for each alert.
 
-## Features
+## How it works
 
-✅ **Automated News Monitoring** - Scans global and local news via NewsAPI
-✅ **Risk Classification** - Intelligent severity detection (HIGH/MEDIUM/LOW)
-✅ **Smart Filtering** - False positive detection (historical events, forecasts, etc.)
-✅ **Proximity Analysis** - Filters events within 10 km radius of hotels
-✅ **Email Alerts** - Direct alerts to revenue managers via email
-✅ **Daily Scheduling** - Automated daily monitoring runs
-✅ **WhatsApp Format** - SMS/WhatsApp-friendly message format
+```mermaid
+flowchart LR
+  H[config/hotels.json] --> A[Agent]
+  R["RSS feeds<br/>Reuters · BBC · AP · ABC · Al Jazeera"] --> A
+  W[OpenWeatherMap<br/>current conditions] --> A
+  A --> C[Classify<br/>severity + event type]
+  C --> F[Filter<br/>false positives + proximity]
+  F --> I[Impact assessment<br/>+ rank by confidence]
+  I --> E[HTML email<br/>or console briefing]
+```
 
-## Requirements
+1. **Collect:** fetch all RSS feeds once per run (6 requests, whatever the number of hotels), plus current weather at each hotel's coordinates.
+2. **Classify:** keyword rules sort each article into HIGH or MEDIUM severity and an event type (`natural_disaster`, `civil_unrest`, `security_incident`, `hotel_incident`, `transport_disruption`).
+3. **Filter false positives:** drop forecasts, anniversaries and "on this day" stories, political metaphors ("landslide victory"), and anything older than the lookback window.
+4. **Check proximity:** use a distance in km when the article states one. Otherwise the article must name the hotel's city.
+5. **Alert:** write an impact assessment for each event type, rank by confidence, cap the number of alerts per run, and send an HTML email. A WhatsApp-style text version is also available.
 
-- Python 3.8+
-- NewsAPI account (free at https://newsapi.org)
-- Email account (Gmail recommended for SMTP)
-- Internet connection
+## Run it
 
-## Installation
-
-### 1. Clone and Setup
+Requires Python 3.8+.
 
 ```bash
-cd /Users/vankhaiphan/WorkSpace/hotel-risk-monitoring-agent
-python3 -m venv venv
-source venv/bin/activate
-pip install -r requirements.txt
+git clone https://github.com/vankhaiphan/hotel-risk-monitoring-agent.git
+cd hotel-risk-monitoring-agent
+./setup.sh                 # creates a venv, installs dependencies, copies .env.example to .env
 ```
 
-### 2. Configure API Keys
-
-Create `.env` file from template:
-
-```bash
-cp .env.example .env
-```
-
-Edit `.env` with your credentials:
-
-```
-NEWS_API_KEY=your_newsapi_key_here
-SMTP_SERVER=smtp.gmail.com
-SMTP_PORT=587
-EMAIL_FROM=your_email@gmail.com
-EMAIL_PASSWORD=your_app_password
-EMAIL_TO=manager1@hotel.com,manager2@hotel.com
-```
-
-**Getting NewsAPI Key:**
-1. Visit https://newsapi.org
-2. Sign up for free account
-3. Copy your API key
-
-**Gmail SMTP Setup:**
-1. Enable 2-Factor Authentication on Gmail
-2. Generate App Password: https://myaccount.google.com/apppasswords
-3. Use app password (not regular password)
-
-### 3. Add Your Hotels
-
-Edit `config/hotels.json` with your properties:
+Edit `.env`. Both keys are optional: without email settings, alerts print to the console. Then list your hotels in `config/hotels.json`:
 
 ```json
-[
-  {
-    "name": "Your Hotel Name",
-    "city": "City",
-    "country": "Country",
-    "lat": 0.0000,
-    "lon": 0.0000
-  }
-]
+[{ "name": "Hotel name", "city": "City", "country": "Country", "lat": 0.0, "lon": 0.0 }]
 ```
-
-## Usage
-
-### Run Once (Testing)
 
 ```bash
-python -m src.scheduler --mode once
+python -m src.scheduler --mode once                  # one run now
+python -m src.scheduler --mode daemon --time 09:00   # every day at 09:00
 ```
 
-### Daily Scheduled Monitoring
-
-```bash
-python -m src.scheduler --mode daemon --time 09:00
-```
-
-Runs daily at 09:00 (change --time for different time)
-
-### Manual One-Time Run
-
-```bash
-python -m src.main
-```
-
-## Alert Output
-
-### Console Output (No Email Configured)
-```
-⚠️ HOTEL RISK ALERT
-Hotel: Hilton Budapest
-City: Budapest
-Country: Hungary
-
-Event: Earthquake in Budapest Region
-Severity: HIGH
-Distance: 5.0 km
-
-Impact Assessment:
-Natural disaster event 5.0 km away poses immediate safety risk to guests...
-
-Source: Global News Network
-Date: 2026-03-15T14:30:00Z
-```
-
-### Email Format
-HTML email with:
-- Alert summary
-- Hotel details
-- Event description
-- Impact assessment
-- Link to original source
-
-### WhatsApp-Style Message
-```
-⚠️ Daily Hotel Risk Briefing
-2 alert(s) detected today.
-2026-03-15
-
-1. HOTEL: Hilton Budapest
-   LOCATION: Budapest, Hungary
-   EVENT: Natural disaster alert
-   DISTANCE: 5.0 km
-   ...
-```
-
-## Event Types Monitored
-
-### HIGH SEVERITY (Alerts Triggered)
-
-**Natural Disasters:**
-- Earthquake, Hurricane, Typhoon, Tornado, Flood, Wildfire, Volcanic Eruption, Severe Storm
-
-**Civil Unrest:**
-- Riot, Violent Protest, Armed Conflict, Terrorist Attack
-
-**Security Incidents:**
-- Shooting, Bombing, Stabbing, Hostage Situation
-
-**Hotel-Specific:**
-- Hotel Fire, Hotel Evacuation, Building Collapse, Major Crime
-
-**Transport Disruptions:**
-- Airport Closure, Airline Disruption, Nationwide Strike, City Lockdown
-
-### MEDIUM SEVERITY (Ignored Unless <1km)
-- Normal protests
-- Minor crimes
-- Weather warnings without impact
-- Traffic incidents
-- Small fires
-- Political news without disruption
-
-## Configuration Options
-
-Edit `.env` file:
-
-```
-NEWS_API_KEY=                    # NewsAPI key
-WEATHER_API_KEY=                 # OpenWeatherMap key (optional)
-SMTP_SERVER=smtp.gmail.com       # Email server
-SMTP_PORT=587                    # SMTP port
-EMAIL_FROM=                      # Your email (sender)
-EMAIL_PASSWORD=                  # App password
-EMAIL_TO=                        # Recipient emails (comma-separated)
-MAX_ALERTS_PER_RUN=5             # Max alerts per daily run
-SEARCH_RADIUS_KM=10              # Search radius around hotels
-EVENT_LOOKBACK_HOURS=72          # How many hours back to search
-```
-
-## Architecture
+## Project layout
 
 ```
 src/
-├── main.py                 # Main monitoring agent
-├── scheduler.py            # Daily scheduler
-├── news_analyzer.py        # NewsAPI integration
-├── risk_classifier.py      # Event classification logic
-├── proximity.py            # Distance calculations
-├── alerter.py              # Email alert sender
-└── config.py               # Configuration & constants
+├── main.py             # agent: collects, classifies, filters and alerts per hotel
+├── scheduler.py        # one-off or daily runs
+├── news_analyzer.py    # RSS fetching (cached per run) and deduplication
+├── weather_analyzer.py # OpenWeatherMap extreme-condition checks
+├── risk_classifier.py  # severity rules, false-positive filters, confidence score
+├── proximity.py        # haversine distance and city matching
+├── alerter.py          # HTML email and WhatsApp-style formatting
+└── config.py           # settings and keyword lists
 ```
 
-## How It Works
+## Limitations and next steps
 
-1. **Load Hotels** - Reads hotel list from config/hotels.json
-2. **Search News** - Searches for incidents by hotel name and city
-3. **Classify Events** - Rates severity using keyword matching
-4. **Filter False Positives** - Removes outdated/historical events
-5. **Check Proximity** - Ensures events are within 10 km radius
-6. **Generate Impact** - Assesses how event affects hotel
-7. **Send Alerts** - Emails revenue managers if HIGH-RISK found
-8. **Schedule Daily** - Runs again tomorrow at configured time
-
-## Extending the System
-
-### Add Weather API Integration
-
-Edit `src/weather_analyzer.py`:
-
-```python
-import requests
-
-class WeatherAnalyzer:
-    def get_alerts(self, lat, lon):
-        # OpenWeatherMap API
-        response = requests.get(
-            f"https://api.openweathermap.org/data/3.0/alerts",
-            params={"lat": lat, "lon": lon, "appid": API_KEY}
-        )
-        return response.json().get('alerts', [])
-```
-
-### Custom Data Sources
-
-Edit `src/news_analyzer.py` to add:
-- Government alert APIs
-- Social media monitoring
-- Disaster databases
-- Airport/airline APIs
-
-### Additional Filtering Rules
-
-Edit `src/config.py`:
-
-```python
-HIGH_SEVERITY_KEYWORDS = {
-    'custom_category': ['keyword1', 'keyword2']
-}
-```
-
-## Troubleshooting
-
-**No alerts received?**
-- Check .env file configuration
-- Verify EMAIL_TO recipients
-- Run with --mode once to test immediate run
-
-**API errors?**
-- Verify NEWS_API_KEY is valid
-- Check API rate limits (free tier: 100 requests/day)
-- Ensure internet connection
-
-**Email not sending?**
-- Verify Gmail App Password (not regular password)
-- Check SMTP settings
-- Try disabling 2FA temporarily for testing
-
-**Too many false positives?**
-- Adjust keywords in src/config.py
-- Increase EVENT_LOOKBACK_HOURS threshold
-- Manually edit risk thresholds
-
-## License
-
-Proprietary - Hotel Revenue Management System
-
-## Support
-
-For issues or feature requests, contact your system administrator.
-
----
-
-**Last Updated:** March 15, 2026
-**Version:** 1.0.0
+- **The classification is keyword-based.** The next step is an LLM classification pass, which would understand context ("fire drill" vs "hotel fire") and write better impact assessments.
+- **Proximity is approximate** for news without a stated distance, because it relies on city-name matching. Geocoding the place names in each article would give real distances.
+- **No automated tests yet,** and the daily run needs a machine that stays on. Next: pytest around the classifier and filters, plus a scheduled GitHub Actions workflow.
